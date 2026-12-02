@@ -139,7 +139,8 @@ def find_replacements(voltage_v, min_capacity_ah, bay_length_mm, bay_width_mm,
             (F.col("is_pack") == False)
             & (F.col("voltage_v") == voltage_v)
             & (F.col("capacity_ah") >= min_capacity_ah)
-            & F.col("length_mm").isNotNull()
+            & F.col("length_mm").isNotNull() & F.col("width_mm").isNotNull()
+            & F.col("height_mm").isNotNull()
             & (F.col("length_mm") <= bay_length_mm + tolerance_mm)
             & (F.col("width_mm") <= bay_width_mm + tolerance_mm)
             & (F.col("height_mm") <= bay_height_mm + tolerance_mm)
@@ -148,6 +149,17 @@ def find_replacements(voltage_v, min_capacity_ah, bay_length_mm, bay_width_mm,
                 "length_mm", "width_mm", "height_mm", "terminal", "price_eur")
         .orderBy("price_eur")
     )
+
+# Batteries the fit search can never return: no dimensions in the source data.
+# Reported instead of silently dropped (thanks to Anass Kabil for the catch).
+unsearchable = spark.table(f"{CATALOG}.gold.battery_catalog").filter(
+    (F.col("is_pack") == False)
+    & (F.col("length_mm").isNull() | F.col("width_mm").isNull() | F.col("height_mm").isNull())
+)
+print(f"single batteries without full dimensions (never offered by find_replacements): "
+      f"{unsearchable.count()}")
+display(unsearchable.select("brand", "model", "voltage_v", "capacity_ah",
+                            "length_mm", "width_mm", "height_mm", "url"))
 
 # Real case: APC Back-UPS 500VA — original battery is 151 x 51 x 94 mm.
 case = find_replacements(12, 5.0, 151, 51, 94)

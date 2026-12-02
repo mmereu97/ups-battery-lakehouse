@@ -138,6 +138,24 @@ flagged = batteries.withColumn(
 rejected = flagged.filter(F.size("rejection_reasons") > 0)
 valid = flagged.filter(F.size("rejection_reasons") == 0).drop("rejection_reasons")
 
+# Warnings: rows that are valid but incomplete. They stay in silver (still useful in
+# the catalog and for OEM cross-references), but every warning is kept and counted.
+# A battery with no dimensions passed the quarantine silently and could never
+# appear in a fit search (find_replacements needs all three). Spotted by Anass Kabil.
+warnings = {
+    "missing_dimensions": F.col("length_mm").isNull() | F.col("width_mm").isNull()
+        | F.col("height_mm").isNull(),
+}
+valid = valid.withColumn(
+    "data_warnings",
+    F.array_compact(F.array(*[F.when(c, F.lit(n)) for n, c in warnings.items()])),
+)
+for name, cond in warnings.items():
+    n_all = valid.filter(cond).count()
+    n_single = valid.filter(cond & (F.col("is_pack") == False)).count()
+    print(f"warning {name}: {n_all} rows ({n_single} single batteries "
+          f"invisible to the fit search)")
+
 rejected.write.mode("overwrite").option("overwriteSchema", "true") \
     .saveAsTable(f"{CATALOG}.silver.batteries_rejected")
 valid.write.mode("overwrite").option("overwriteSchema", "true") \
@@ -208,6 +226,6 @@ for t in ["batteries", "batteries_rejected", "oem_equivalences", "device_compat"
 display(spark.table(f"{CATALOG}.silver.batteries")
         .select("brand", "model", "voltage_v", "capacity_ah", "length_mm", "width_mm",
                 "height_mm", "terminal", "chemistry", "is_pack", "pack_units",
-                "rbc_codes", "price_eur").limit(10))
+                "rbc_codes", "price_eur", "data_warnings").limit(10))
 display(spark.table(f"{CATALOG}.silver.batteries_rejected")
         .select("title", "voltage_v", "capacity_ah", "product_type", "rejection_reasons"))

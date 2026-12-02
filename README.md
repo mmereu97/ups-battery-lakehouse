@@ -62,11 +62,21 @@ Other domain normalizations the Silver layer handles:
 |---|---|
 | Incremental ingestion, file-level idempotence | `COPY INTO` in notebook 01 |
 | Nested fields with spaces in Delta | column mapping on `bronze.shop_raw` |
-| Quarantine data quality (7 rules, reasons kept) | notebook 02 |
+| Quarantine data quality (7 rules, reasons kept) + non-blocking warnings (`data_warnings`) | notebook 02 |
 | Many-to-many compatibility graph | `device_compat` edges emitted from listing pages |
 | Regression-tested business rule | the dimension assert in notebook 03 |
 | SCD Type 2 price history via `MERGE INTO` | notebook 04 (+ time travel `RESTORE`) |
 | Respectful scraping under real-world pushback | see below |
+
+## Data-quality warnings (thanks, Anass)
+
+[Anass Kabil](https://www.linkedin.com/in/ACoAAGUY7cMBDWN5gRT6KtjZWAdU8OGBitqLFlE) noticed that the quarantine let a battery
+with no dimensions through as valid, while `find_replacements` needs them, so such
+a battery silently never showed up in a fit search. Rejecting it would be wrong
+(it is still a real product with OEM cross-references), so silver now keeps a
+`data_warnings` array next to the hard rejection rules: `missing_dimensions` is
+counted on every run, and notebook 03 lists the single batteries the fit search
+cannot return. Rows are kept; nothing is dropped without being reported.
 
 ## A note on respectful scraping
 
